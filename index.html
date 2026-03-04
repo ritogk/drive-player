@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>車載動画プレーヤー</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #000; overflow: hidden; height: 100vh; display: flex; align-items: center; justify-content: center; }
+
+.player-wrapper {
+  position: relative;
+  width: 100%;
+  max-height: 100vh;
+}
+
+video {
+  width: 100%;
+  display: block;
+}
+
+.overlay {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.speed-display {
+  position: absolute;
+  bottom: 20px;
+  right: 75px;
+  color: #fff;
+  font-family: 'Courier New', monospace;
+  font-size: 28px;
+  font-weight: bold;
+  text-shadow: 0 0 8px rgba(0,0,0,0.8);
+  pointer-events: none;
+  user-select: none;
+}
+
+.pedal {
+  width: 40px;
+  height: 140px;
+  border: 2px solid rgba(255,255,255,0.5);
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+  background: rgba(0,0,0,0.4);
+  backdrop-filter: blur(4px);
+}
+
+.pedal-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transition: none;
+}
+
+.pedal-label {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  text-shadow: 0 0 4px rgba(0,0,0,0.8);
+}
+
+.pedal-pct {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  text-shadow: 0 0 4px rgba(0,0,0,0.8);
+}
+
+#accel-fill { background: rgba(0, 200, 80, 0.8); }
+</style>
+</head>
+<body>
+
+<div class="player-wrapper">
+  <video id="video" src="video.MOV" autoplay loop></video>
+
+  <div class="speed-display" id="speed-display">1.0x</div>
+
+  <div class="overlay">
+    <div class="pedal">
+      <div class="pedal-fill" id="accel-fill"></div>
+      <span class="pedal-pct" id="accel-pct">0%</span>
+      <span class="pedal-label">RClick</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const accelFill = document.getElementById('accel-fill');
+const accelPct = document.getElementById('accel-pct');
+const speedDisplay = document.getElementById('speed-display');
+
+let accel = 0;
+let zPressed = false;
+
+const INCREASE_RATE = 150; // %/sec
+const DECREASE_RATE = 120; // %/sec
+
+document.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.key === 'z' || e.key === 'Z') zPressed = true;
+});
+
+document.addEventListener('keyup', (e) => {
+  if (e.key === 'z' || e.key === 'Z') zPressed = false;
+});
+
+// Mouse analog: right-click hold + drag up = accel (analog)
+let rightHeld = false;
+let rightStartY = 0;
+const MOUSE_SENSITIVITY = 0.4; // % per pixel distance
+
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 2) {
+    rightHeld = true;
+    rightStartY = e.clientY;
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!rightHeld) return;
+  // Distance dragged upward from click point => accel %
+  const dy = rightStartY - e.clientY; // positive = up
+  accel = Math.max(0, Math.min(100, dy * MOUSE_SENSITIVITY));
+});
+
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 2) rightHeld = false;
+});
+
+let lastTime = performance.now();
+
+function update(now) {
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  if (zPressed) {
+    accel = Math.min(100, accel + INCREASE_RATE * dt);
+  } else if (!rightHeld) {
+    accel = Math.max(0, accel - DECREASE_RATE * dt);
+  }
+
+
+  // Speed: base 1.0, accel adds up to +7.0
+  let speed = 1.0 + (accel / 100) * 7.0;
+  speed = Math.max(0, Math.min(8, speed));
+
+  // playbackRate must be > 0 for most browsers; use pause trick for 0
+  if (speed < 0.01) {
+    video.pause();
+  } else {
+    if (video.paused && video.readyState >= 2) video.play();
+    try { video.playbackRate = speed; } catch (_) {}
+  }
+
+  // Update UI
+  accelFill.style.height = accel + '%';
+  accelPct.textContent = Math.round(accel) + '%';
+  speedDisplay.textContent = speed.toFixed(1) + 'x';
+
+  requestAnimationFrame(update);
+}
+
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
