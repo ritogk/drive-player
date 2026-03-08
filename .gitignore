@@ -1,1 +1,6 @@
 *.MOV
+*.mov
+node_modules
+dist
+.venv
+output.mp4
